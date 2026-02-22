@@ -1,19 +1,21 @@
+version: '3.8'
+
 services:
   mqtt:
     image: eclipse-mosquitto:latest
-    container_name: IoT_MQTT_Broker
+    container_name: iot-brin-mqtt-broker
     ports:
       - "1883:1883"
       - "9001:9001"
     volumes:
       - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     networks:
-      - iot-network
+      - iot-brin-network
     restart: unless-stopped
 
   caddy:
     image: caddy:latest
-    container_name: Caddy_Server
+    container_name: iot-brin-caddy-server
     restart: unless-stopped
     ports:
       - "80:80"     # Wajib untuk verifikasi Let's Encrypt
@@ -21,16 +23,16 @@ services:
       - "443:443/udp" # Wajib untuk ACME DNS-01 challenge
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
-      - caddy_data:/data
-      - caddy_config:/config
+      - iot_brin_caddy_data:/data
+      - iot_brin_caddy_config:/config
     networks:
-      - iot-network
+      - iot-brin-network
     depends_on:
       - mqtt
 
   database:
     image: timescale/timescaledb:latest-pg14
-    container_name: IoT_TimescaleDB
+    container_name: iot-brin-timescaledb
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASS}
@@ -38,9 +40,9 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - iot_brin_db_data:/var/lib/postgresql/data
     networks:
-      - iot-network
+      - iot-brin-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
@@ -53,9 +55,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       cache_from:
-        - iotproject_backend:latest
-    image: iotproject_backend:latest
-    container_name: IoT_Backend
+        - iot-brin-backend:latest
+    image: iot-brin-backend:latest
+    container_name: iot-brin-backend
     ports:
       - "8000:8000"
     environment:
@@ -67,22 +69,22 @@ services:
       - DB_HOST=database
       - DB_PORT=5432
       - SECRET_KEY=${BACKEND_SECRET_KEY}
-      - DATABASE_URL=postgresql://admin:adminpassword@database:5432/sensordata
+      - DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@database:5432/${DB_NAME}
     depends_on:
       database:
         condition: service_healthy
       mqtt:
         condition: service_started
     networks:
-      - iot-network
+      - iot-brin-network
     restart: unless-stopped
 
 volumes:
-  db_data:
+  iot_brin_db_data:
     driver: local
-  caddy_data:
-  caddy_config:
+  iot_brin_caddy_data:
+  iot_brin_caddy_config:
 
 networks:
-  iot-network:
+  iot-brin-network:
     driver: bridge
